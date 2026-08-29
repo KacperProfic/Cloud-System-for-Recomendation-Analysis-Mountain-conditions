@@ -1,0 +1,26 @@
+
+Co zrobiono
+
+Sprawdzono strukture w DBeaver
+sprawdzono 
+    load_alerts_to_staging
+    load_osm_to_staging
+    load_parking_to_staging
+    load_trails_to_staging
+
+Napisano skrypy ladujace z stagingu do dwh
+
+
+
+
+
+
+
+
+
+
+
+Co trzeba
+
+-Trzeba pobrac dane pogodwoe od 2026-06-20
+-Sprawdzic poprawnosc danych w tabelach dwh bo sa zle 
