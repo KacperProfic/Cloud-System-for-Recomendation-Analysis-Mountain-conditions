@@ -9,6 +9,8 @@ sprawdzono
     load_trails_to_staging
 
 Napisano skrypy ladujace z stagingu do dwh
+naprawiono localizacje dodano wysokosci i odpowiednie osm_id
+dodano parking dla palenicy 
 
 
 
@@ -22,5 +24,6 @@ Napisano skrypy ladujace z stagingu do dwh
 
 Co trzeba
 
--Trzeba pobrac dane pogodwoe od 2026-06-20
--Sprawdzic poprawnosc danych w tabelach dwh bo sa zle 
+-Sprawdzic poprawnosc danych w tabelach dwh bo sa zle
+-sprawdzic/utowrzyc strukture szlaków z odpowiadjaacymi im punktami
+-dodac parking dla brzezin

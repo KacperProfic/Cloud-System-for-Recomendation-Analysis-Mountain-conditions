@@ -57,7 +57,7 @@ def main():
             }
 
             max_retries = 5
-            retry_wait = 60
+            retry_wait = 120
             success = False
 
             for attempt in range(max_retries):
@@ -118,7 +118,7 @@ def main():
                     print(f"❌ Błąd API: Kod {response.status_code} - {response.text}")
                     break 
 
-            time.sleep(10) 
+            time.sleep(30) 
 
         conn.commit()
         print(f"🎉 Sukces! Pobrane i zapisane.")
