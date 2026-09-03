@@ -21,10 +21,9 @@ DB_CONFIG = {
 class TatraGraphAgent:
     def __init__(self, api_key):
         os.environ["GOOGLE_API_KEY"] = api_key
-        # Używamy stabilnego modelu Flash, idealnego do szybkiego parsowania RAG
         self.llm = ChatGoogleGenerativeAI(model="gemini-3.6-flash")
         
-        self.G = nx.DiGraph() # Zmiana na DiGraph (graf skierowany), aby szanować ruch jednokierunkowy!
+        self.G = nx.DiGraph() 
         self._load_graph_from_dwh()
         
 
@@ -33,7 +32,6 @@ class TatraGraphAgent:
         conn = psycopg2.connect(**DB_CONFIG)
         cur = conn.cursor()
         
-        # Pobieramy nasz czysty, zdeduplikowany payload RAG
         cur.execute("""
             SELECT start_point, end_point, final_rag_chunk 
             FROM dwh.v_rag_context_enriched;
@@ -43,13 +41,11 @@ class TatraGraphAgent:
         for start_node, end_node, chunk in rows:
             self.G.add_edge(start_node, end_node, text=chunk)
             
-            # TYMCZASOWY TEST: Wymuszamy pełną dwukierunkowość całych Tatr
-            # if "JEDNOKIERUNKOWY" not in chunk:
+            
             self.G.add_edge(end_node, start_node, text=chunk)
             
         conn.close()
         
-        # Pobranie największego spójnego komponentu dla DiGraph różni się nieco, użyjemy słabo spójnych składowych
         komponenty = list(nx.weakly_connected_components(self.G))
         self.largest_cc = max(komponenty, key=len)
         self.all_nodes = list(self.largest_cc)
@@ -64,7 +60,6 @@ class TatraGraphAgent:
         cur.execute("SELECT location_name, latitude, longitude FROM dwh.v_spatial_locations_unique")
         rows = cur.fetchall()
         
-        # Bezpośrednie mapowanie do słownika bez użycia Pandas
         self.all_locations = {row[0]: {'latitude': row[1], 'longitude': row[2]} for row in rows}
         
         cur.close()
@@ -108,8 +103,7 @@ class TatraGraphAgent:
         conn = psycopg2.connect(**DB_CONFIG)
         cur = conn.cursor()
         
-        # Super-elastyczne wyszukiwanie: Zamieniamy spacje na dzikie karty
-        # Zabezpiecza nas to przed różnicami w formatowaniu tekstu.
+        
         elastic_term = search_term.strip().replace(" ", "%")
         search_pattern = f"%{elastic_term}%"
         
@@ -127,14 +121,12 @@ class TatraGraphAgent:
         cur.close()
         conn.close()
         
-        # Jeśli baza coś znalazła - ufamy jej w 100%.
         return result[0] if result else None
 
     def chat(self, user_query):
         print(f"\n🤖 Analizuję zapytanie: '{user_query}'...")
         start_raw, end_raw = self._extract_locations(user_query)
         
-        # DEBUG: Sprawdzamy, co wyciągnął LLM
         print(f"   [KROK 1: LLM] Rozpoznano START: '{start_raw}', META: '{end_raw}'")
 
         if not start_raw or not end_raw or start_raw == 'Brak' or end_raw == 'Brak':
@@ -143,7 +135,6 @@ class TatraGraphAgent:
         start_node = self._get_node_from_dwh(start_raw)
         end_node = self._get_node_from_dwh(end_raw)
         
-        # DEBUG: Sprawdzamy, do czego przypiął to nasz graf i baza
         print(f"   [KROK 2: GRAF] Dopasowano START: '{start_node}', META: '{end_node}'")
 
         if not start_node or not end_node:
@@ -153,13 +144,11 @@ class TatraGraphAgent:
             return "BŁĄD TOPOLOGII: Punkt startowy i końcowy po dopasowaniu do mapy są identyczne. Algorytm nie może wyznaczyć trasy."
 
         try:
-            # Algorytm Dijkstry szukający najkrótszej ścieżki
             path = nx.shortest_path(self.G, source=start_node, target=end_node)
             print(f"✅ Wyznaczono topologię: {len(path)-1} krawędzi.")
         except nx.NetworkXNoPath:
             return "Nie istnieje fizyczne, bezpieczne połączenie szlakiem między tymi punktami (lub prowadzisz trasę pod prąd szlaku jednokierunkowego)."
         except nx.NodeNotFound as e:
-            # Nowy wyjątek: Jeśli SQL znalazł punkt, ale NetworkX go odrzucił
             return f"BŁĄD GRAFU: Jeden z punktów ({e}) istnieje na mapie, ale nie ma fizycznego połączenia z główną siecią szlaków."
 
         context_chunks = []
@@ -185,7 +174,6 @@ class TatraGraphAgent:
         response_obj = self.llm.invoke([SystemMessage(content=system_prompt), HumanMessage(content=user_query)])
         raw_content = response_obj.content
         
-        # FIX FORMATOWANIA: Spłaszczamy listę z LangChaina do czystego stringa
         if isinstance(raw_content, list):
             final_text = raw_content[0].get('text', '') if isinstance(raw_content[0], dict) else str(raw_content[0])
         else:
@@ -197,7 +185,6 @@ if __name__ == "__main__":
     API_KEY = os.getenv("GOOGLE_API_KEY")    
     asystent = TatraGraphAgent(api_key=API_KEY)
     
-    # Najtrudniejszy test logiczny: Przejście fragmentem Orlej Perci
     pytanie = "Chcę iść z Doliny Pięciu Stawów na Zawrat, a potem dalej na Kozi Wierch. Jak to wygląda czasowo i czy to bezpieczne?"
     
     print("\n" + "="*80)

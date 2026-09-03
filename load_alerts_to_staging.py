@@ -28,7 +28,6 @@ def fetch_topr_data():
         soup = BeautifulSoup(response.text, 'html.parser')
         page_text = soup.get_text(separator=" ").lower()
         
-        # 1. Priorytet: Wykrywanie komunikatu letniego (brak zagrożenia)
         if "zakończył ogłaszanie stopnia zagrożenia lawinowego" in page_text:
             return {
                 "source": "TOPR",
@@ -37,7 +36,6 @@ def fetch_topr_data():
                 "scrape_date": datetime.now().strftime("%Y-%m-%d")
             }
         
-        # 2. Logika zimowa: Wyciąganie stopnia ze struktury HTML
         avalanche_level = 0
         if re.search(r'5\s*stopień|piąty stopień|ekstremalne', page_text): avalanche_level = 5
         elif re.search(r'4\s*stopień|czwarty stopień|wysokie', page_text): avalanche_level = 4
@@ -45,7 +43,6 @@ def fetch_topr_data():
         elif re.search(r'2\s*stopień|drugi stopień|umiarkowane', page_text): avalanche_level = 2
         elif re.search(r'1\s*stopień|pierwszy stopień|niskie', page_text): avalanche_level = 1
         
-        # Pobieramy konkretne paragrafy opisowe
         paragraphs = soup.find_all('p')
         alert_text = " ".join([p.get_text(strip=True) for p in paragraphs if len(p.get_text(strip=True)) > 50])
         
@@ -72,12 +69,10 @@ def fetch_tpn_data():
         response.raise_for_status()
         soup = BeautifulSoup(response.text, 'html.parser')
         
-        # OGRANICZENIE DO GŁÓWNEJ TREŚCI: Omijamy menu, pasek boczny i stopkę
         main_content = soup.find('main', id='main-content')
         if not main_content:
-            main_content = soup # Zabezpieczenie awaryjne
+            main_content = soup 
             
-        # Wyciągamy teksty tylko z tagów o odpowiedniej długości
         elements = main_content.find_all(['p', 'li', 'h3'])
         alert_text = " ".join([el.get_text(separator=" ", strip=True) for el in elements if len(el.get_text(strip=True)) > 40])
         
@@ -101,7 +96,6 @@ def main():
         
         insert_query = "INSERT INTO staging.raw_alerts (api_payload) VALUES (%s);"
         
-        # Zapisz dane niezależnie od tego, czy drugie zapytanie się powiodło
         if topr_data:
             cur.execute(insert_query, (json.dumps(topr_data, ensure_ascii=False),))
             print(f"✅ Zapisano stan TOPR: Poziom {topr_data['avalanche_level']}")
