@@ -10,7 +10,10 @@ sprawdzono
 
 Napisano skrypy ladujace z stagingu do dwh
 naprawiono localizacje dodano wysokosci i odpowiednie osm_id
-dodano parking dla palenicy 
+dodano parking dla palenicy
+sprawdzono jakos danych w tabelach
+naprawiono alerty
+
 
 
 
@@ -24,6 +27,8 @@ dodano parking dla palenicy
 
 Co trzeba
 
--Sprawdzic poprawnosc danych w tabelach dwh bo sa zle
 -sprawdzic/utowrzyc strukture szlaków z odpowiadjaacymi im punktami
--dodac parking dla brzezin
+-sprawdzic luki bezpieczenstwa, przejsca w przepascie, drogi jednokierunkowe
+-sprawdzic czy szlaki ktore sa tworzone sa poprawne
+-przygotowac wszystko pod tworzenie RAG
+-zrobic normalizacje lokalizacji w tatrach

@@ -4,11 +4,9 @@ import psycopg2
 from datetime import datetime
 from dotenv import load_dotenv
 
-# Załadowanie zmiennych środowiskowych (hasła do bazy)
 load_dotenv()
 
 def fetch_palenica_parking_status():
-    """Pobiera dane z ukrytego API Droplabs dla TPN i zwraca procent zajętości."""
     target_date = datetime.now().strftime('%Y-%m-%d')
     url = f"https://api.droplabs.pl/user-api/facilities/669/online_groups/13713/activities?locale=pl&admissionStartDate={target_date}&admissionEndDate={target_date}"
     
@@ -22,7 +20,6 @@ def fetch_palenica_parking_status():
 
     dostepne_miejsca = None
 
-    # Szukamy biletu na samochód osobowy (ID produktu 9038)
     for aktywnosc in dane:
         if aktywnosc.get('id') == 9038:
             polityka = aktywnosc.get('admissionPolicy', {})
@@ -32,7 +29,6 @@ def fetch_palenica_parking_status():
                 dostepne_miejsca = admission_date.get('numberOfSeats')
             break
 
-    # Przeliczanie miejsc na procenty (zakładamy 1000 miejsc)
     if dostepne_miejsca is not None:
         if dostepne_miejsca > 1000:
             dostepne_miejsca = 1000
@@ -53,7 +49,6 @@ def fetch_palenica_parking_status():
 def main():
     print("Inicjalizacja pobierania danych o parkingach TPN (API)...")
     
-    # 1. Pobranie danych z API
     print("Pobieranie węzła: Palenica Białczańska...")
     occupancy_percent, status_text = fetch_palenica_parking_status()
     
@@ -61,7 +56,6 @@ def main():
         print("Krytyczny błąd pobierania danych. Przerywam ładowanie.")
         return
 
-    # 2. Połączenie z bazą danych hurtowni
     try:
         conn = psycopg2.connect(
             dbname=os.getenv("DB_NAME"),
@@ -72,7 +66,6 @@ def main():
         )
         cur = conn.cursor()
 
-        # Pobieramy ID lokalizacji dla Palenicy Białczańskiej, żeby poprawnie złączyć fakty z wymiarem
         cur.execute("SELECT location_id FROM dwh.dim_location WHERE location_name = 'Palenica Białczańska' LIMIT 1;")
         result = cur.fetchone()
         

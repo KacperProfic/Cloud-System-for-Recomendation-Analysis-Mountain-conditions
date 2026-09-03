@@ -14,15 +14,14 @@ DB_CONFIG = {
 }
 
 def main():
-    print("🚀 Łączenie z bazą danych...")
+    print("Rozpoczynam wyszukiwanie skrzyżowań szlaków w pełnych Tatrach...")
     try:
         conn = psycopg2.connect(**DB_CONFIG)
         cur = conn.cursor()
 
-        print("🔍 Szukam skrzyżowań szlaków w Tatrach...")
         query = """
         [out:json][timeout:180];
-        way["highway"~"path|track|steps"](49.1, 19.8, 49.3, 20.2)->.all_trails;
+        way["highway"~"path|track|steps"](49.0, 19.5, 49.4, 20.3)->.all_trails;
         node(w.all_trails)->.all_nodes;
         foreach.all_nodes(
           way(bn)->.parent_ways;
@@ -32,25 +31,26 @@ def main():
         );
         """
         
-        headers = {'User-Agent': 'TatraDataWarehouse/1.0'}
-        response = requests.post("https://overpass.openstreetmap.fr/api/interpreter", data={'data': query}, headers=headers)
+        headers = {'User-Agent': 'TatraDWH/3.0'}
+        response = requests.post("https://overpass-api.de/api/interpreter", data={'data': query}, headers=headers)
+        response.raise_for_status()
         
-        if response.status_code == 200:
-            junctions = response.json().get('elements', [])
-            inserted = 0
-            
-            for j in junctions:
-                cur.execute("""
-                    INSERT INTO dwh.dim_location (location_name, location_type, elevation_m, latitude, longitude, geom)
-                    VALUES (%s, %s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326))
-                """, (f"Skrzyżowanie (ID: {j['id']})", 'Junction', 0, j['lat'], j['lon'], j['lon'], j['lat']))
-                inserted += 1
+        junctions = response.json().get('elements', [])
+        inserted = 0
+        
+        for j in junctions:
+            cur.execute("""
+                INSERT INTO dwh.dim_location (location_name, location_type, elevation_m, latitude, longitude, geom)
+                VALUES (%s, %s, NULL, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326))
+                ON CONFLICT (location_name) DO NOTHING;
+            """, (f"Skrzyżowanie (ID: {j['id']})", 'Junction', j['lat'], j['lon'], j['lon'], j['lat']))
+            inserted += cur.rowcount
 
-            conn.commit()
-            print(f"🎉 Dodano {inserted} węzłów decyzyjnych (z obsługą PostGIS).")
+        conn.commit()
+        print(f"SUKCES! Dodano {inserted} bezimiennych węzłów decyzyjnych do bazy.")
             
     except Exception as e:
-        print(f"❌ Wystąpił błąd: {e}")
+        print(f"Błąd bazy danych/API: {e}")
     finally:
         if 'cur' in locals(): cur.close()
         if 'conn' in locals(): conn.close()
