@@ -40,9 +40,8 @@ class TatraGraphAgent:
         
         for start_node, end_node, chunk in rows:
             self.G.add_edge(start_node, end_node, text=chunk)
-            
-            
-            self.G.add_edge(end_node, start_node, text=chunk)
+            if "JEDNOKIERUNKOWY" not in chunk:
+                self.G.add_edge(end_node, start_node, text=chunk)
             
         conn.close()
         
@@ -50,7 +49,7 @@ class TatraGraphAgent:
         self.largest_cc = max(komponenty, key=len)
         self.all_nodes = list(self.largest_cc)
         
-        print(f"✅ Graf gotowy! Załadowano {self.G.number_of_edges()} wektorów (kierunków).")
+        print(f"✅ Graf gotowy! Załadowano {self.G.number_of_edges()} wektorów.")
 
     def _build_spatial_index(self):
         print("🌍 Budowanie przestrzennego indeksu POI (KD-Tree)...")
@@ -182,13 +181,22 @@ class TatraGraphAgent:
         return final_text
 
 if __name__ == "__main__":
-    API_KEY = os.getenv("GOOGLE_API_KEY")    
-    asystent = TatraGraphAgent(api_key=API_KEY)
+    import os
     
-    pytanie = "Chcę iść z Doliny Pięciu Stawów na Zawrat, a potem dalej na Kozi Wierch. Jak to wygląda czasowo i czy to bezpieczne?"
+    API_KEY = os.getenv("GOOGLE_API_KEY")
+    if not API_KEY:
+        print("❌ BŁĄD: Brak klucza GOOGLE_API_KEY. Ustaw zmienną środowiskową.")
+        exit(1)
+        
+    asystent = TatraGraphAgent(api_key=API_KEY)
     
     print("\n" + "="*80)
     print("ODPOWIEDŹ AGENTA (DWH -> PostGIS -> NetworkX -> LLM):")
-    print("="*80)
-    print(asystent.chat(pytanie))
-    print("="*80)
+    print("="*80 + "\n")
+    
+    pytanie = "Chcę iść z Doliny Pięciu Stawów na Zawrat, a potem dalej na Kozi Wierch. Jak to wygląda czasowo i czy to bezpieczne?"
+    
+    odpowiedz = asystent.chat(pytanie)
+    print(odpowiedz)
+    
+    print("\n" + "="*80)
