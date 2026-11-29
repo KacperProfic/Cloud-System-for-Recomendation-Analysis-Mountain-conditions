@@ -3,13 +3,15 @@ import requests
 import psycopg2
 from datetime import datetime
 from dotenv import load_dotenv
+import json
 
 load_dotenv()
 
+
 def fetch_palenica_parking_status():
-    target_date = datetime.now().strftime('%Y-%m-%d')
+    target_date = datetime.now().strftime("%Y-%m-%d")
     url = f"https://api.droplabs.pl/user-api/facilities/669/online_groups/13713/activities?locale=pl&admissionStartDate={target_date}&admissionEndDate={target_date}"
-    
+
     try:
         response = requests.get(url)
         response.raise_for_status()
@@ -21,37 +23,38 @@ def fetch_palenica_parking_status():
     dostepne_miejsca = None
 
     for aktywnosc in dane:
-        if aktywnosc.get('id') == 9038:
-            polityka = aktywnosc.get('admissionPolicy', {})
-            admission_date = polityka.get('admissionDate')
-            
+        if aktywnosc.get("id") == 9038:
+            polityka = aktywnosc.get("admissionPolicy", {})
+            admission_date = polityka.get("admissionDate")
+
             if admission_date and isinstance(admission_date, dict):
-                dostepne_miejsca = admission_date.get('numberOfSeats')
+                dostepne_miejsca = admission_date.get("numberOfSeats")
             break
 
     if dostepne_miejsca is not None:
         if dostepne_miejsca > 1000:
             dostepne_miejsca = 1000
-            
+
         occupancy_percent = int(((1000 - dostepne_miejsca) / 1000) * 100)
-        
+
         if occupancy_percent == 100:
             status_text = "Pełny"
         elif occupancy_percent > 85:
             status_text = "Ostatnie miejsca"
         else:
             status_text = "Dostępny"
-            
+
         return occupancy_percent, status_text
     else:
         return 100, "Pełny (Wyprzedane)"
 
+
 def main():
     print("Inicjalizacja pobierania danych o parkingach TPN (API)...")
-    
+
     print("Pobieranie węzła: Palenica Białczańska...")
     occupancy_percent, status_text = fetch_palenica_parking_status()
-    
+
     if occupancy_percent is None:
         print("Krytyczny błąd pobierania danych. Przerywam ładowanie.")
         return
@@ -62,37 +65,49 @@ def main():
             user=os.getenv("DB_USER"),
             password=os.getenv("DB_PASS"),
             host=os.getenv("DB_HOST"),
-            port=os.getenv("DB_PORT")
+            port=os.getenv("DB_PORT"),
         )
         cur = conn.cursor()
 
-        cur.execute("SELECT location_id FROM dwh.dim_location WHERE location_name = 'Palenica Białczańska' LIMIT 1;")
+        cur.execute(
+            "SELECT location_id FROM dwh.dim_location WHERE location_name = 'Palenica Białczańska' LIMIT 1;"
+        )
         result = cur.fetchone()
-        
+
         if result:
             loc_id = result[0]
             obecny_czas = datetime.now()
 
-            
-            cur.execute("""
-                INSERT INTO staging.raw_parking (location_id_requested, occupancy_percent, inserted_at)
-                VALUES (%s, %s, %s);
-            """, (loc_id, occupancy_percent, obecny_czas))
-            
+            payload = {
+                "parking_name": "Palenica Białczańska",
+                "location_id": loc_id,
+                "occupancy_percent": occupancy_percent,
+                "status": status_text,
+            }
+
+            cur.execute(
+                """
+                INSERT INTO staging.raw_parking (scraped_text, inserted_at)
+                VALUES (%s, %s);
+            """,
+                (json.dumps(payload, ensure_ascii=False), obecny_czas),
+            )
+
             conn.commit()
             print(f"Zapisano w stagingu: {occupancy_percent}% ({status_text})")
         else:
-            print("Nie znaleziono lokalizacji 'Palenica Białczańska' w tabeli dim_location.")
+            print(
+                "Nie znaleziono lokalizacji 'Palenica Białczańska' w tabeli dim_location."
+            )
 
     except Exception as e:
         print(f"Błąd bazy danych: {e}")
     finally:
-        if 'cur' in locals():
+        if "cur" in locals():
             cur.close()
-        if 'conn' in locals():
+        if "conn" in locals():
             conn.close()
-            
-    print("SUKCES! Zakończono proces ETL dla parkingów.")
+
 
 if __name__ == "__main__":
     main()
