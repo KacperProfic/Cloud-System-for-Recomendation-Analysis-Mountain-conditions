@@ -1,57 +1,55 @@
 import os
-import requests
+import time
 import psycopg2
+import requests
 from dotenv import load_dotenv
 
 load_dotenv()
 
-def update_elevations():
-    conn = psycopg2.connect(
-        dbname=os.getenv("DB_NAME"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASS"),
-        host=os.getenv("DB_HOST"),
-        port=os.getenv("DB_PORT")
+conn = psycopg2.connect(
+    dbname=os.getenv("DB_NAME"),
+    user=os.getenv("DB_USER"),
+    password=os.getenv("DB_PASS"),
+    host=os.getenv("DB_HOST"),
+    port=os.getenv("DB_PORT"),
+)
+cur = conn.cursor()
+
+cur.execute("""
+    SELECT location_id, latitude, longitude
+    FROM dwh.dim_location
+    WHERE location_type IN ('Peak', 'Saddle')
+      AND (elevation_m IS NULL OR elevation_m = 0)
+      AND latitude IS NOT NULL AND longitude IS NOT NULL;
+""")
+rows = cur.fetchall()
+print(f"Do uzupełnienia: {len(rows)} obiektów (Peak/Saddle)")
+
+BATCH_SIZE = 100
+for i in range(0, len(rows), BATCH_SIZE):
+    batch = rows[i : i + BATCH_SIZE]
+    lats = ",".join(str(r[1]) for r in batch)
+    lons = ",".join(str(r[2]) for r in batch)
+
+    resp = requests.get(
+        "https://api.open-meteo.com/v1/elevation",
+        params={"latitude": lats, "longitude": lons},
+        timeout=15,
     )
-    cur = conn.cursor()
+    resp.raise_for_status()
+    elevations = resp.json().get("elevation", [])
 
-    cur.execute("""
-        SELECT location_id, latitude, longitude 
-        FROM dwh.dim_location 
-        WHERE elevation_m = 0 AND location_type != 'National Park';
-    """)
-    locations = cur.fetchall()
+    for (loc_id, _, _), ele in zip(batch, elevations):
+        if ele is not None:
+            cur.execute(
+                "UPDATE dwh.dim_location SET elevation_m = %s WHERE location_id = %s;",
+                (int(round(ele)), loc_id),
+            )
 
-    if not locations:
-        print("Wszystkie lokalizacje mają już przypisaną wysokość.")
-        return
+    print(f"Zaktualizowano {min(i + BATCH_SIZE, len(rows))}/{len(rows)}")
+    time.sleep(1)
 
-    print(f"Znaleziono {len(locations)} lokalizacji do aktualizacji. Pobieram dane...")
-
-    for loc_id, lat, lon in locations:
-        try:
-            url = f"https://api.open-meteo.com/v1/elevation?latitude={lat}&longitude={lon}"
-            response = requests.get(url)
-            response.raise_for_status()
-            
-            data = response.json()
-            elevation = data['elevation'][0]
-
-            cur.execute("""
-                UPDATE dwh.dim_location 
-                SET elevation_m = %s 
-                WHERE location_id = %s;
-            """, (elevation, loc_id))
-            
-            print(f"Zaktualizowano ID {loc_id}: {elevation} m n.p.m.")
-            
-        except Exception as e:
-            print(f"Błąd dla ID {loc_id}: {e}")
-
-    conn.commit()
-    cur.close()
-    conn.close()
-    print("Aktualizacja wysokości zakończona sukcesem!")
-
-if __name__ == "__main__":
-    update_elevations()
+conn.commit()
+cur.close()
+conn.close()
+print("Gotowe.")
